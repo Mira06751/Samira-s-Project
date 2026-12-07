@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Samira — Personal site</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Samira</h1>
+    <button id="theme" type="button">Dark mode</button>
+  </header>
+
+  <main>
+    <section id="about">
+      <img src="me.svg" alt="Portrait of Samira">
+      <div>
+        <p>Hi, I'm Samira, a university student interested in hospitality, tourism and travel. I am learning web development to build my own projects and share them online.</p>
+        <a class="btn" href="mailto:anorboyevasamira06@gmail.com">Contact me</a>
+      </div>
+    </section>
+
+    <section id="projects">
+      <h2>Projects</h2>
+
+      <!-- Task 4: one button per tag + All -->
+      <div class="filters">
+        <button type="button" data-tag="all">All</button>
+        <button type="button" data-tag="study">Study</button>
+        <button type="button" data-tag="business">Business</button>
+        <button type="button" data-tag="hobby">Hobby</button>
+      </div>
+
+      <!-- Task 3: empty box, JavaScript fills it -->
+      <div class="cards"></div>
+    </section>
+
+    <!-- Task 6: contact form -->
+    <section id="contact">
+      <h2>Contact me</h2>
+      <form id="contact-form" method="POST" action="https://formspree.io/f/mdezoqnr">
+        <label for="email">Your email</label>
+        <input id="email" name="email" type="email" required>
+
+        <label for="message">Message</label>
+        <textarea id="message" name="message" rows="4" required></textarea>
+
+        <button type="submit">Send</button>
+        <p id="form-note" aria-live="polite"></p>
+      </form>
+    </section>
+  </main>
+
+  <footer>&copy; <span id="year"></span> Samira</footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
