@@ -112,3 +112,12 @@ input, textarea {
 }
 form button[type="submit"] { justify-self: start; }
 #form-note { min-height: 1.6em; margin: 0; }
+#guestbook-form { display: grid; gap: 8px; max-width: 560px; }
+#guestbook-list { display: grid; gap: 12px; margin-top: 24px; }
+#guestbook-list article {
+  background: var(--card);
+  padding: 16px 20px;
+  border-radius: 12px;
+  border-left: 4px solid var(--accent);
+}
+#guestbook-list h3 { margin: 0 0 4px; }

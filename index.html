@@ -36,8 +36,21 @@
       <div class="cards"></div>
     </section>
 
-    <!-- Task 6: contact form -->
-    <section id="contact">
+      <section id="guestbook">
+    <h2>Guestbook</h2>
+    <form id="guestbook-form">
+      <label for="gb-author">Your name</label>
+      <input id="gb-author" name="author" maxlength="50" required>
+      <label for="gb-message">Message</label>
+      <textarea id="gb-message" name="message" maxlength="300" required></textarea>
+      <button type="submit">Sign the guestbook</button>
+      <p id="gb-note" aria-live="polite"></p>
+    </form>
+    <div id="guestbook-list"></div>
+  </section>
+
+  <!-- Task 6: contact form -->
+  <section id="contact">
       <h2>Contact me</h2>
       <form id="contact-form" method="POST" action="https://formspree.io/f/mdezoqnr">
         <label for="email">Your email</label>
@@ -55,5 +68,6 @@
   <footer>&copy; <span id="year"></span> Samira</footer>
 
   <script src="script.js"></script>
+  <script type="module" src="guestbook.js"></script>
 </body>
 </html>
