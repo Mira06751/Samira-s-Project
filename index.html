@@ -37,17 +37,28 @@
     </section>
 
       <section id="guestbook">
-    <h2>Guestbook</h2>
-    <form id="guestbook-form">
-      <label for="gb-author">Your name</label>
-      <input id="gb-author" name="author" maxlength="50" required>
-      <label for="gb-message">Message</label>
-      <textarea id="gb-message" name="message" maxlength="300" required></textarea>
-      <button type="submit">Sign the guestbook</button>
+      <h2>Guestbook</h2>
+      <form id="auth-form">
+        <label for="username">Username</label>
+        <input id="username" name="username" minlength="3" maxlength="30" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" minlength="6" maxlength="100" required>
+        <button type="submit" value="login">Log in</button>
+        <button type="submit" value="register">Register</button>
+        <p id="auth-note" aria-live="polite"></p>
+      </form>
+      <div id="user-box" hidden>
+        <span id="user-name"></span>
+        <button type="button" id="logout">Log out</button>
+      </div>
+      <form id="guestbook-form" hidden>
+        <label for="gb-message">Message</label>
+        <textarea id="gb-message" name="message" maxlength="300" required></textarea>
+        <button type="submit">Sign the guestbook</button>
+      </form>
       <p id="gb-note" aria-live="polite"></p>
-    </form>
-    <div id="guestbook-list"></div>
-  </section>
+      <div id="guestbook-list"></div>
+    </section>
 
   <!-- Task 6: contact form -->
   <section id="contact">

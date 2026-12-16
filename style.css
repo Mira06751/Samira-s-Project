@@ -121,3 +121,6 @@ form button[type="submit"] { justify-self: start; }
   border-left: 4px solid var(--accent);
 }
 #guestbook-list h3 { margin: 0 0 4px; }
+
+[hidden] { display: none !important; }
+#auth-form { display: grid; gap: 8px; max-width: 560px; }

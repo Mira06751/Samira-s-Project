@@ -1,19 +1,26 @@
-// Task 3 javoblari:
-// 1) Bazadan keladigan 3 ustun: id, created_at, approved
-// 2) 400 belgili xabar: CHECK (1..300) buzilgani uchun baza rad etadi (bizda server oldindan 400 qaytaradi)
-// 3) IF NOT EXISTS: jadval allaqachon bor bo'lsa, xato bermasligi va ma'lumot o'chmasligi uchun
-
 import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 
-const db = new DatabaseSync('guestbook.db');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const db = new DatabaseSync(path.join(here, 'guestbook.db'));
 db.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token   TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS messages (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    author     TEXT NOT NULL CHECK (length(author) BETWEEN 1 AND 50),
-    message    TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 300),
-    approved   INTEGER NOT NULL DEFAULT 0
+    user_id    INTEGER NOT NULL,
+    message    TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 300)
   )`);
 
 const app = express();
@@ -22,48 +29,119 @@ app.use(allowBrowser);
 
 function allowBrowser(req, res, next) {
   res.set('Access-Control-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Headers', 'Content-Type, X-Admin-Key');
-  res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, DELETE');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 }
+
+function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex');
+  return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
+}
+
+function checkPassword(password, stored) {
+  const [salt, hash] = stored.split(':');
+  return timingSafeEqual(scryptSync(password, salt, 64), Buffer.from(hash, 'hex'));
+}
+
+function requireAuth(req, res, next) {
+  const token = (req.get('Authorization') || '').replace('Bearer ', '');
+  const user = db.prepare(`
+    SELECT users.id, users.username FROM sessions
+    JOIN users ON users.id = sessions.user_id
+    WHERE sessions.token = ?`).get(token);
+  if (!user) return res.status(401).json({ error: 'Please log in.' });
+  req.user = user;
+  req.token = token;
+  next();
+}
+
+const findUser = db.prepare('SELECT * FROM users WHERE username = ?');
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
 });
 
-const listApproved = db.prepare(`
-  SELECT id, author, message, created_at FROM messages
-  WHERE approved = 1 ORDER BY id DESC LIMIT 20`);
-app.get('/api/messages', (req, res) => res.json(listApproved.all()));
-
-const insertMessage = db.prepare(
-  'INSERT INTO messages (author, message) VALUES (?, ?)');
-app.post('/api/messages', (req, res) => {
-  const author  = String(req.body?.author  ?? '').trim();
-  const message = String(req.body?.message ?? '').trim();
-  if (author.length < 1 || author.length > 50 ||
-      message.length < 3 || message.length > 300) {
-    return res.status(400).json({ error: 'Name 1–50, message 3–300 characters.' });
+app.post('/api/register', (req, res) => {
+  const username = String(req.body?.username ?? '').trim();
+  const password = String(req.body?.password ?? '');
+  if (username.length < 3 || username.length > 30 || password.length < 6 || password.length > 100) {
+    return res.status(400).json({ error: 'Username 3–30, password 6–100 characters.' });
   }
-  const result = insertMessage.run(author, message);
+  if (findUser.get(username)) return res.status(409).json({ error: 'This username is taken.' });
+  db.prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)')
+    .run(username, hashPassword(password));
+  res.status(201).json({ username });
+});
+
+app.post('/api/login', (req, res) => {
+  const user = findUser.get(String(req.body?.username ?? '').trim());
+  if (!user || !checkPassword(String(req.body?.password ?? ''), user.password_hash)) {
+    return res.status(401).json({ error: 'Wrong username or password.' });
+  }
+  const token = randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO sessions (token, user_id) VALUES (?, ?)').run(token, user.id);
+  res.json({ token });
+});
+
+app.post('/api/logout', requireAuth, (req, res) => {
+  db.prepare('DELETE FROM sessions WHERE token = ?').run(req.token);
+  res.sendStatus(204);
+});
+
+app.get('/api/me', requireAuth, (req, res) => res.json(req.user));
+
+app.get('/api/messages', (req, res) => {
+  res.json(db.prepare(`
+    SELECT messages.id, messages.message, messages.created_at, users.username
+    FROM messages JOIN users ON users.id = messages.user_id
+    ORDER BY messages.id DESC LIMIT 20`).all());
+});
+
+app.post('/api/messages', requireAuth, (req, res) => {
+  const message = String(req.body?.message ?? '').trim();
+  if (message.length < 3 || message.length > 300) {
+    return res.status(400).json({ error: 'Message: 3–300 characters.' });
+  }
+  const result = db.prepare('INSERT INTO messages (user_id, message) VALUES (?, ?)')
+    .run(req.user.id, message);
   res.status(201).json({ id: Number(result.lastInsertRowid) });
 });
 
-function requireAdmin(req, res, next) {
-  if (req.get('X-Admin-Key') !== process.env.ADMIN_KEY)
-    return res.status(401).json({ error: 'Not allowed' });
-  next();
-}
-app.get('/api/admin/messages', requireAdmin, (req, res) =>
-  res.json(db.prepare('SELECT * FROM messages ORDER BY id DESC').all()));
-app.patch('/api/admin/messages/:id/approve', requireAdmin, (req, res) => {
-  db.prepare('UPDATE messages SET approved = 1 WHERE id = ?').run(Number(req.params.id));
+app.delete('/api/messages/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT user_id FROM messages WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'Message not found.' });
+  if (row.user_id !== req.user.id) {
+    return res.status(403).json({ error: 'You can delete only your own messages.' });
+  }
+  db.prepare('DELETE FROM messages WHERE id = ?').run(id);
   res.sendStatus(204);
 });
-app.delete('/api/admin/messages/:id', requireAdmin, (req, res) => {
-  db.prepare('DELETE FROM messages WHERE id = ?').run(Number(req.params.id));
-  res.sendStatus(204);
+
+// Only these site files are public (api/ and .env stay private)
+const site = path.join(here, '..');
+const files = ['index.html', 'style.css', 'script.js', 'guestbook.js', 'api.js',
+  'me.svg', 'hobby.svg', 'project1.svg', 'project2.svg', 'project3.svg'];
+app.get('/', (req, res) => res.sendFile(path.join(site, 'index.html')));
+for (const file of files) {
+  app.get(`/${file}`, (req, res) => res.sendFile(path.join(site, file)));
+}
+
+// 1. no route matched → JSON instead of an HTML page
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: `No route ${req.method} ${req.originalUrl}` });
+});
+
+// 2. error handler: Express recognises it by the 4 parameters
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'The request body is not valid JSON.' });
+  }
+  const errorId = randomUUID().slice(0, 8);
+  console.error(`[${errorId}] ${req.method} ${req.originalUrl}`, err);
+  res.status(500).json({ error: 'Something went wrong on the server.', errorId });
 });
 
 app.listen(3000, () => console.log('API on http://localhost:3000'));
