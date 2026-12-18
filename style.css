@@ -72,9 +72,9 @@ button:hover { background: var(--accent); color: white; }
   transform: translateY(-6px);
   box-shadow: 0 8px 20px rgb(0 0 0 / 0.2);
 }
-.card img { width: 100%; border-radius: 8px; }
+.card img { width: 100%; height: auto; border-radius: 8px; }
 
-footer { text-align: center; padding: 24px; opacity: 0.8; }
+footer { text-align: center; padding: 24px; }
 
 @media (max-width: 600px) {
   .top { flex-direction: column; gap: 12px; }

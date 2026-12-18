@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const SITE = path.join(here, '..'); // the folder with index.html
 const db = new DatabaseSync(path.join(here, 'guestbook.db'));
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
@@ -120,19 +121,13 @@ app.delete('/api/messages/:id', requireAuth, (req, res) => {
   res.sendStatus(204);
 });
 
-// Only these site files are public (api/ and .env stay private)
-const site = path.join(here, '..');
-const files = ['index.html', 'style.css', 'script.js', 'guestbook.js', 'api.js',
-  'me.svg', 'hobby.svg', 'project1.svg', 'project2.svg', 'project3.svg'];
-app.get('/', (req, res) => res.sendFile(path.join(site, 'index.html')));
-for (const file of files) {
-  app.get(`/${file}`, (req, res) => res.sendFile(path.join(site, file)));
-}
-
 // 1. no route matched → JSON instead of an HTML page
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `No route ${req.method} ${req.originalUrl}` });
 });
+
+// The page: files come AFTER the /api routes
+app.use(express.static(SITE));
 
 // 2. error handler: Express recognises it by the 4 parameters
 app.use((err, req, res, next) => {
@@ -144,4 +139,10 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Something went wrong on the server.', errorId });
 });
 
-app.listen(3000, () => console.log('API on http://localhost:3000'));
+const PORT = Number(process.env.PORT ?? 3000);
+const HOST = process.env.HOST ?? '127.0.0.1';
+app.listen(PORT, HOST, (err) => {
+  if (err) throw err; // Express 5 passes listen errors here
+  console.log(`Guestbook on http://${HOST}:${PORT}`);
+});
+

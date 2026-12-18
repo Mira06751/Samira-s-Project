@@ -30,7 +30,7 @@ const list = document.querySelector('.cards');
 function showProjects(items) {
   list.innerHTML = items.map(p => `
     <article class="card">
-      <img src="${p.img}" alt="Illustration for ${p.title}">
+      <img src="${p.img}" ${p.img.startsWith('hobby') ? 'width="160" height="110"' : 'width="240" height="140"'} loading="lazy" alt="Illustration for ${p.title}">
       <h3>${p.title}</h3>
       <p>${p.text}</p>
       <span class="tag">${p.tag}</span>
