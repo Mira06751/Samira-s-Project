@@ -1,4 +1,6 @@
 import express from 'express';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -25,7 +27,22 @@ db.exec(`
   )`);
 
 const app = express();
-app.use(express.json());
+app.set('trust proxy', 'loopback'); // behind Nginx every visitor must keep their own IP
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      upgradeInsecureRequests: null,               // site also works on plain http
+      connectSrc: ["'self'", 'https://formspree.io'], // contact form uses fetch
+      formAction: ["'self'", 'https://formspree.io'],
+    },
+  },
+}));
+app.use(express.json({ limit: '10kb' }));
+
+const postLimit = rateLimit({ windowMs: 60_000, limit: 5,
+  message: { error: 'Too many messages. Try again in a minute.' } });
+const loginLimit = rateLimit({ windowMs: 15 * 60_000, limit: 10,
+  message: { error: 'Too many attempts. Wait 15 minutes.' } });
 app.use(allowBrowser);
 
 function allowBrowser(req, res, next) {
@@ -64,7 +81,10 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
 });
 
-app.post('/api/register', (req, res) => {
+app.post('/api/register', loginLimit, (req, res) => {
+  if (typeof req.body?.username !== 'string' || typeof req.body?.password !== 'string') {
+    return res.status(400).json({ error: 'Username and password must be text.' });
+  }
   const username = String(req.body?.username ?? '').trim();
   const password = String(req.body?.password ?? '');
   if (username.length < 3 || username.length > 30 || password.length < 6 || password.length > 100) {
@@ -76,7 +96,7 @@ app.post('/api/register', (req, res) => {
   res.status(201).json({ username });
 });
 
-app.post('/api/login', (req, res) => {
+app.post('/api/login', loginLimit, (req, res) => {
   const user = findUser.get(String(req.body?.username ?? '').trim());
   if (!user || !checkPassword(String(req.body?.password ?? ''), user.password_hash)) {
     return res.status(401).json({ error: 'Wrong username or password.' });
@@ -100,7 +120,10 @@ app.get('/api/messages', (req, res) => {
     ORDER BY messages.id DESC LIMIT 20`).all());
 });
 
-app.post('/api/messages', requireAuth, (req, res) => {
+app.post('/api/messages', postLimit, requireAuth, (req, res) => {
+  if (typeof req.body?.message !== 'string') {
+    return res.status(400).json({ error: 'Message must be text.' });
+  }
   const message = String(req.body?.message ?? '').trim();
   if (message.length < 3 || message.length > 300) {
     return res.status(400).json({ error: 'Message: 3–300 characters.' });
@@ -133,6 +156,9 @@ app.use(express.static(SITE));
 app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'The request body is not valid JSON.' });
+  }
+  if (err.status === 413) {
+    return res.status(413).json({ error: 'The request is too big.' });
   }
   const errorId = randomUUID().slice(0, 8);
   console.error(`[${errorId}] ${req.method} ${req.originalUrl}`, err);
